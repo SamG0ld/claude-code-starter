@@ -5,6 +5,7 @@
  * Surgical merge of canonical hooks + statusLine config into the user's
  * ~/.claude/settings.json, preserving all other keys (model, enabledPlugins,
  * voiceEnabled, extraKnownMarketplaces, etc. -- per-machine preferences).
+ * permissions.deny and permissions.ask are added to, never replaced.
  *
  * Invoked by setup.sh and setup.ps1. Cross-platform via Node.js.
  *
@@ -94,6 +95,30 @@ if (hooksConfig.env) {
   settings.env = Object.assign({}, settings.env || {}, hooksConfig.env);
 }
 
+// Add shared deny/ask rules to the machine's own. Everything else under
+// permissions (allow, defaultMode, ...) is per-machine and left alone. A rule
+// later dropped from the repo stays installed until removed by hand.
+const addedRules = [];
+for (const kind of ['deny', 'ask']) {
+  const shared = (hooksConfig.permissions || {})[kind] || [];
+  const installed = (settings.permissions || {})[kind] || [];
+  const missing = shared.filter(rule => !installed.includes(rule));
+  if (missing.length === 0) continue;
+  settings.permissions = { ...settings.permissions, [kind]: [...installed, ...missing] };
+  addedRules.push(...missing.map(rule => `${kind}: ${rule}`));
+}
+
+// Any other top-level key in settings.hooks.json is enforced harness-wide
+// (e.g. idleCompaction: false) and overrides the installed value.
+const RESERVED_KEYS = ['hooks', 'statusLine', 'env', 'permissions', '$schema', '_comment'];
+const enforcedKeys = Object.keys(hooksConfig).filter(k => !RESERVED_KEYS.includes(k));
+const enforcedChanged = enforcedKeys.filter(
+  k => JSON.stringify(settings[k]) !== JSON.stringify(hooksConfig[k])
+);
+for (const k of enforcedKeys) {
+  settings[k] = hooksConfig[k];
+}
+
 const newHooksJson = JSON.stringify(settings.hooks);
 const newStatusLineJson = JSON.stringify(settings.statusLine || null);
 const newEnvJson = JSON.stringify(settings.env || null);
@@ -101,7 +126,9 @@ const newEnvJson = JSON.stringify(settings.env || null);
 const hooksChanged = oldHooksJson !== newHooksJson;
 const statusLineChanged = oldStatusLineJson !== newStatusLineJson;
 const envChanged = oldEnvJson !== newEnvJson;
-const preservedKeys = Object.keys(settings).filter(k => !['hooks', 'statusLine', 'env', '$schema'].includes(k));
+const preservedKeys = Object.keys(settings).filter(
+  k => ![...RESERVED_KEYS, ...enforcedKeys].includes(k)
+);
 
 if (DRY_RUN) {
   console.log(`[merge-hooks-settings] DRY-RUN: no files written`);
@@ -111,6 +138,8 @@ if (DRY_RUN) {
   console.log(`  hooks block: ${hooksChanged ? 'WOULD CHANGE' : 'unchanged'}`);
   console.log(`  statusLine:  ${statusLineChanged ? 'WOULD CHANGE' : 'unchanged'}`);
   console.log(`  env block:   ${envChanged ? 'WOULD CHANGE' : 'unchanged'}`);
+  console.log(`  permissions: ${addedRules.length ? `WOULD ADD ${addedRules.join(', ')}` : 'unchanged'}`);
+  console.log(`  enforced keys: ${enforcedKeys.join(', ') || '(none)'}${enforcedChanged.length ? ` (WOULD CHANGE: ${enforcedChanged.join(', ')})` : ' (unchanged)'}`);
   console.log(`  preserved keys (untouched): ${preservedKeys.join(', ') || '(none)'}`);
   process.exit(0);
 }
@@ -129,4 +158,4 @@ if (fs.existsSync(settingsPath)) {
 fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + '\n', 'utf8');
 
 const backupNote = backupPath ? `, backup -> ${path.basename(backupPath)}` : '';
-console.log(`  Merged hooks + statusLine + env into ${settingsPath} (python=${PYTHON}, hooks ${hooksChanged ? 'changed' : 'unchanged'}, statusLine ${statusLineChanged ? 'changed' : 'unchanged'}, env ${envChanged ? 'changed' : 'unchanged'}${backupNote})`);
+console.log(`  Merged hooks + statusLine + env into ${settingsPath} (python=${PYTHON}, hooks ${hooksChanged ? 'changed' : 'unchanged'}, statusLine ${statusLineChanged ? 'changed' : 'unchanged'}, env ${envChanged ? 'changed' : 'unchanged'}, permission rules added ${addedRules.length}, enforced ${enforcedChanged.join(', ') || 'unchanged'}${backupNote})`);

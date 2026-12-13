@@ -13,15 +13,13 @@
  * - Session name (if set via /rename)
  * - Time
  *
- * Also bridges context_window data to a temp file so context-guard.js
- * can enforce context % limits from PreToolUse hooks (which don't receive
- * context_window data directly).
+ * Also saves the context percentage to a temp file per session, so the
+ * context-warn.js Stop hook can use it (hooks don't receive it directly).
  */
 
 const { execSync } = require("child_process");
 const os = require("os");
-const fs = require("fs");
-const path = require("path");
+const { writeContext } = require("./scripts/lib/context-state");
 
 // ANSI colors (RGB)
 const CYAN = "\x1b[38;2;23;146;153m";
@@ -87,20 +85,8 @@ function getContextInfo(input) {
   const usedRounded =
     used !== null && used !== undefined ? Math.round(used) : null;
 
-  // Bridge context % to temp file for context-guard hook
-  try {
-    const bridgeFile = path.join(os.tmpdir(), "claude-context-pct.json");
-    fs.writeFileSync(
-      bridgeFile,
-      JSON.stringify({
-        remaining: remainingRounded,
-        used: usedRounded,
-        timestamp: Date.now(),
-      }),
-    );
-  } catch {
-    // Non-critical — guard will just skip context % check
-  }
+  // Save it for the context-warn hook
+  writeContext(input.session_id, remainingRounded);
 
   // Color-code by urgency
   let color;

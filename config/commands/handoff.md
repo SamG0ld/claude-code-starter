@@ -5,88 +5,50 @@ argument-hint: "[reason for the handoff]"
 
 # Handoff Command
 
-Create a structured summary for session transitions, before rewind, or when handing off to another session.
+Write down what the next session needs, so it can continue without this conversation.
 
-## Usage
+**Reason (optional):** $ARGUMENTS
 
-`/handoff [reason]`
+## Where it goes
 
-## When to Use
+Append the entry to the end of `Development/<project>/Handoffs.md` in the Obsidian vault, using the Obsidian MCP (`write_note` with `mode: "append"`). `<project>` is the folder the session-start hook loaded from. Create the note if it doesn't exist.
 
-- **Before `/clear`** — Capture what matters before starting fresh
-- **Before rewind** — Document what was tried so you don't repeat it
-- **Task transition** — Switching focus within a session
-- **End of day** — Summarize progress for tomorrow's session
+If no vault is configured (`OBSIDIAN_VAULT` is unset), print the entry in the chat instead and tell the user to paste it into the next session, since nothing will load it automatically. The rest of this section then doesn't apply.
 
-## Output Format
+The session-start hook finds the latest entry by the date in its heading and loads it automatically after `/clear`, so:
 
-Generate a handoff summary with these sections:
+- Start the entry with exactly `## YYYY-MM-DD — short title`, using today's real date.
+- Begin the appended text with a blank line and end it with a newline. The append adds no line break of its own, and a heading stuck to the previous line is never found.
+- Use `###` for the sections inside it.
+- Keep the whole entry under about 5,000 characters. Longer entries are cut when they load. Put detail in its own note and link to it.
+
+## What to write
 
 ```markdown
-## Handoff Summary
+## YYYY-MM-DD — short title
 
 ### Context
-[What task/problem was being worked on]
+[What was being worked on, and why]
 
 ### What Was Tried
-- [Approach 1]: [Result - worked/failed/partial]
-- [Approach 2]: [Result]
-...
+- [Approach]: [worked / failed / partial]
 
 ### What Worked
-- [Successful changes, commits, or discoveries]
+- [Changes, commits, discoveries]
 
 ### What Didn't Work
 - [Failed approaches and WHY they failed]
 
 ### Current State
-- [Where things stand right now]
-- [Any uncommitted changes]
-- [Any running processes]
+- [Where things stand, uncommitted changes, running processes]
 
 ### Next Steps
-- [Recommended next actions]
-- [Open questions to resolve]
+- [Recommended next actions and open questions]
 
 ### Key Files
-- [List of files that are central to this work]
+- [Files central to this work]
 ```
 
-## Workflow
+Leave out sections with nothing to say. Check state with live commands (git, running processes) before writing it down.
 
-### Before Rewind
-```
-/handoff "auth debugging didn't work"
-[Esc Esc to rewind]
-[Re-prompt with constraints learned]
-```
-
-### Before Clear
-```
-/handoff
-[Copy summary to clipboard or let session-end hook capture it]
-/clear
-[Paste summary as context in new session]
-```
-
-### Task Transition
-```
-/handoff "switching from auth to billing"
-[Continue in same session with clear mental break]
-```
-
-## Integration
-
-If Obsidian is configured, the handoff summary will be appended to:
-- `Development/<project>/Handoffs.md` (dated entries)
-
-This complements the automatic session-end insights extraction with explicit, human-triggered summaries.
-
-## Arguments
-
-$ARGUMENTS:
-- `[reason]` - Optional reason/context for the handoff (e.g., "switching tasks", "end of day", "approach failed")
-
-## Reference
-
-See [Claude Code: Session Management and 1M Context](https://claude.com/blog/using-claude-code-session-management-and-1m-context) for the rationale behind rewind and handoff strategies.
+When it's saved to the vault, tell the user it's ready and that they can `/clear`. The next session will load it.

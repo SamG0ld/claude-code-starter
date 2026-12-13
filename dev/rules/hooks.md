@@ -1,56 +1,87 @@
+---
+description: How the hook scripts are wired, what each one does, and measured costs
+paths:
+  - "**/scripts/hooks/**"
+  - "**/scripts/lib/**"
+  - "**/settings.hooks.json"
+  - "**/merge-hooks-settings.js"
+---
+
 # Hooks System
 
-## Hook Types
+Canonical wiring lives in `config/settings.hooks.json` in this repo, merged into `~/.claude/settings.json` by the setup scripts. Scripts live in `~/.claude/scripts/hooks/` (installed from `config/scripts/hooks/`). Edit in the repo, run `node config/scripts/test-hooks.js`, then re-run setup.
 
-- **PreToolUse**: Before tool execution (validation, parameter modification)
-- **PostToolUse**: After tool execution (auto-format, checks)
-- **SessionStart / SessionEnd / PreCompact**: Session lifecycle events
-- **Stop**: When session ends (final verification)
+What a hook prints only matters if someone gets it. Claude never sees stderr from a hook that exits 0: use `additionalContext`, or plain stdout on SessionStart and UserPromptSubmit. To reach the user, use `systemMessage`. Output over 10,000 characters is replaced by a 2,000-character preview.
 
-## Current Hooks (in ~/.claude/settings.json)
+Plugin hooks are separate. They run where the plugin is enabled, are not part of `settings.hooks.json`, and are not listed below.
+
+## Current Hooks
 
 ### PreToolUse
-- **dev server guard**: Blocks dev server commands outside tmux
-- **git push review**: Warns before `git push`
-- **context guard**: Warns when context window is getting full before destructive ops
-- **vault-write guard**: Blocks non-MCP filesystem writes to an Obsidian vault (opt-in via `OBSIDIAN_VAULT`; no-ops if unset)
+- **block-credential-output.js**: Denies Bash and PowerShell commands that print credentials (git remote URLs, git config dumps, environment dumps, `.env` files, URLs with a login). A trailing `# allow-cred` asks the user instead and logs the kind of secret and the session (not the command) to `~/.claude/logs/hook-bypass.log`. Don't add the marker unless the user asks for it.
+- **block_vault_writes.js**: Blocks non-MCP writes to an Obsidian vault (opt-in via `OBSIDIAN_VAULT`; no-ops if unset)
+- **pre-tool-taint-gate.js**: Indirect-injection taint gate — asks before outbound/exfil sinks (Bash/WebFetch, Gmail, Calendar, Discord, email) while the session is tainted. Disabled by default via `TAINT_GATE_DISABLE=1`.
 
 ### PostToolUse
-- **PR creation log**: Logs PR URL after `gh pr create`
-- **Prettier**: Auto-formats JS/TS/JSON/MD files after Edit
+- **post-edit-format.js**: Auto-formats JS/TS files after edit
+- **post-tool-taint-source.js**: Marks the session tainted after untrusted-source tools (web fetch/search, email, Discord)
 
-### SessionStart / SessionEnd / PreCompact
-- **session-start**: Loads project knowledge from configured sources (e.g. Obsidian vault if `OBSIDIAN_VAULT` is set)
-- **session-end-obsidian**: Writes status (worktree/branch-labeled), extracts insights, appends to monthly logs
-- **session-end**: Writes a local session backup to the project's `.claude/sessions/` if Obsidian is unavailable
-- **pre-compact**: Saves state and provides compaction hints before context compression
+### SessionStart
+- **session-start.js**: Loads the project's focus, latest handoff, first line of each open bug and tech debt item, and paths to the full notes. Capped at 9,000 characters. Skipped on resume. No-ops without a vault
+- **session-start-mcp-scan.js**: MCP tool-poisoning warning scan
+
+### SessionEnd
+- **session-end-obsidian.js**: Writes session status, monthly log, and insights to Obsidian
+- **session-end.js**: Writes a local session file to the project's `.claude/sessions/` (gitignored) as a backup if Obsidian is unavailable
+
+### PreCompact
+- **pre-compact.js**: Reads Focus.md and git context to guide compaction
 
 ### Stop
-- **console.log audit**: Checks all modified files for `console.log` before the session ends
-- **session evaluation**: Extracts learnable-pattern candidates from the session transcript (feeds `/learn`)
+- **context-warn.js**: Shows the user one message at 40% context remaining and one at 30%. `statusline.js` saves the percentage per session, since hooks don't receive it. Claude isn't told
+
+## Hook cost (measured on one Mac, August 2026)
+
+- **Same-event hooks run in PARALLEL.** Observed directly: all four PreToolUse
+  Bash hooks resident in one 5ms sample of the process table. So an event costs
+  `max(hook)`, not `sum(hook)` — a Bash call was ~81ms (the slowest one),
+  not ~212ms. **Merging hooks to reduce count saves nothing.** This was measured
+  precisely because the arithmetic looked like it would.
+- **The floor is node, not the hook.** `node -e ''` was 57ms; `+ lib/utils`
+  was 63ms. Every hook measured sat at 62–81ms. Hook *logic* is ~5ms, so
+  there is nothing to optimize inside a hook — only the count of processes and
+  what they call out to.
+- **Never let a hook touch the network.** `post-edit-format.js` used to run
+  `npx prettier`, which is a package resolver: ~420ms of npx overhead even with
+  nothing to do, and 13,882ms / 21,406ms observed when it revalidated against
+  the npm registry. PostToolUse blocks the turn loop, so that stalled sessions
+  for 20 seconds. Now resolves a real binary and skips if absent: 511ms → 166ms.
 
 ## Removed, and why
 
-Pruned because native Claude Code features now cover them. Don't re-add without
+Removed December 2026: `context-guard.js`, `pre-bash-git-push.js`, `post-bash-pr-log.js`,
+`check-console-log.js` and `evaluate-session.js` wrote only to stderr and exited 0, so nobody
+saw them. `context-guard.js` also never reset between sessions; `context-warn.js` replaces it.
+`pre-bash-dev-server.js` acted only where tmux is installed.
+
+Pruned July 2026 because native Claude Code features now cover them. Do not re-add without
 checking whether the native path regressed.
 
 - **post-edit-typecheck.js**: ran `npx tsc --noEmit` over the whole project after every
   `.ts`/`.tsx` edit. The `typescript-lsp` and `pyright-lsp` plugins give the same
   diagnostics incrementally, without the per-edit full-project typecheck.
 - **post-edit-console-warn.js**: fired per edit, including on files still being written.
-  The `check-console-log.js` Stop hook audits every modified file once at the end, which
-  is the same coverage without the noise.
 - **pre-bash-tmux-suggest.js**: predates native background tasks and `/background`.
 
 ## Learned skills vs auto memory
 
-Two learning systems can run concurrently. This is deliberate; they are not redundant.
+Two learning systems run concurrently. This is deliberate; they are not redundant.
 
-| | `/learn` + evaluate-session.js | Native auto memory |
+| | `/learn` | Native auto memory |
 |---|---|---|
 | Writes to | `config/skills/learned/` (git-tracked, symlinked) | `~/.claude/projects/<project>/memory/` |
 | Syncs across machines | Yes, via git push/pull | **No.** Machine-local, never synced |
-| Trigger | `/learn`, or the Stop hook flags a candidate | Claude decides, automatically |
+| Trigger | `/learn` | Claude decides, automatically |
 | Best for | Reusable techniques worth carrying to another machine | Per-repo build commands, local quirks, preferences |
 
 Rule of thumb: if it should exist on every machine you work from, it belongs in a learned
@@ -74,18 +105,3 @@ Use with caution:
 - Disable for exploratory work
 - Never use the `--dangerously-skip-permissions` flag
 - Configure `allowedTools` in `~/.claude.json` instead
-
-## TodoWrite / TaskCreate Best Practices
-
-Use the task tool to:
-- Track progress on multi-step tasks
-- Verify understanding of instructions
-- Enable real-time steering
-- Show granular implementation steps
-
-The task list reveals:
-- Out-of-order steps
-- Missing items
-- Extra unnecessary items
-- Wrong granularity
-- Misinterpreted requirements

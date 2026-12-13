@@ -4,7 +4,24 @@
 
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# SCRIPT_DIR must be the real path INCLUDING its correct case, because it becomes
+# the target of every symlink written below and DEV_ROOT is derived from it.
+#
+# On a case-insensitive filesystem (macOS APFS) `cd ~/dev` succeeds against a real
+# `~/Dev`, and both `pwd` and `pwd -P` then echo the case the caller typed -- `-P`
+# resolves symlinks, not case. Installing from that path would aim the symlinks at
+# a casing that the case-sensitive JS comparisons in scripts/lib/utils.js
+# (path.join(homedir(), 'Dev')) treat as a different directory, and would rewrite
+# them back and forth depending on how setup.sh happened to be invoked.
+#
+# realpath(1) and node's fs.realpathSync.native both ask the OS for the true name.
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
+if command -v realpath >/dev/null 2>&1; then
+  SCRIPT_DIR="$(realpath "$SCRIPT_DIR" 2>/dev/null || printf '%s' "$SCRIPT_DIR")"
+elif command -v node >/dev/null 2>&1; then
+  SCRIPT_DIR="$(node -e 'process.stdout.write(require("fs").realpathSync.native(process.argv[1]))' \
+    "$SCRIPT_DIR" 2>/dev/null || printf '%s' "$SCRIPT_DIR")"
+fi
 CLAUDE_DIR="$HOME/.claude"
 
 # Dry-run support: --dry-run flag or DRY_RUN=1 env var
@@ -132,15 +149,23 @@ if [ -d "$LEARNED_TARGET" ]; then
     existing="$(readlink "$LEARNED_LINK")"
     if [ "$existing" = "$LEARNED_TARGET" ]; then
       echo "  Learned skills symlink already exists"
+    elif [ "$DRY_RUN_FLAG" = "1" ]; then
+      echo "  WOULD update learned skills symlink -> $LEARNED_TARGET (is $existing)"
     else
       rm "$LEARNED_LINK"
       ln -s "$LEARNED_TARGET" "$LEARNED_LINK"
       echo "  Updated learned skills symlink -> $LEARNED_TARGET (was $existing)"
     fi
   elif [ -d "$LEARNED_LINK" ]; then
-    mv "$LEARNED_LINK" "${LEARNED_LINK}.bak"
-    ln -s "$LEARNED_TARGET" "$LEARNED_LINK"
-    echo "  Backed up learned/ to learned.bak/ and created symlink -> $LEARNED_TARGET"
+    if [ "$DRY_RUN_FLAG" = "1" ]; then
+      echo "  WOULD back up learned/ to learned.bak/ and symlink -> $LEARNED_TARGET"
+    else
+      mv "$LEARNED_LINK" "${LEARNED_LINK}.bak"
+      ln -s "$LEARNED_TARGET" "$LEARNED_LINK"
+      echo "  Backed up learned/ to learned.bak/ and created symlink -> $LEARNED_TARGET"
+    fi
+  elif [ "$DRY_RUN_FLAG" = "1" ]; then
+    echo "  WOULD create learned skills symlink -> $LEARNED_TARGET"
   else
     ln -s "$LEARNED_TARGET" "$LEARNED_LINK"
     echo "  Created learned skills symlink -> $LEARNED_TARGET"
@@ -172,32 +197,46 @@ if [ -d "$SCRIPT_DIR/config/scripts" ]; then
   sync_dir "$SCRIPT_DIR/config/scripts/hooks" "$CLAUDE_DIR/scripts/hooks" "*.js"
   sync_dir "$SCRIPT_DIR/config/scripts/hooks" "$CLAUDE_DIR/scripts/hooks" "*.py"
   # Make .py hooks executable so shebang is honored on mac/linux
-  chmod +x "$CLAUDE_DIR/scripts/hooks/"*.py 2>/dev/null || true
+  [ "$DRY_RUN_FLAG" = "1" ] || chmod +x "$CLAUDE_DIR/scripts/hooks/"*.py 2>/dev/null || true
   sync_dir "$SCRIPT_DIR/config/scripts/lib" "$CLAUDE_DIR/scripts/lib" "*.js"
-  # Standalone scripts (health check, MCP tool-poisoning scanner, injection audit)
+  # Standalone scripts (health check, MCP tool scan, injection audit) used by
+  # hooks and slash commands at runtime — must land in ~/.claude/scripts/.
   for s in check-mcp-health.js scan-mcp-tools.js audit-tool-responses.js; do
-    [ -f "$SCRIPT_DIR/config/scripts/$s" ] && cp "$SCRIPT_DIR/config/scripts/$s" "$CLAUDE_DIR/scripts/"
+    [ -f "$SCRIPT_DIR/config/scripts/$s" ] || continue
+    if [ "$DRY_RUN_FLAG" = "1" ]; then
+      echo "    WOULD copy: $s -> $CLAUDE_DIR/scripts/$s"
+    else
+      cp "$SCRIPT_DIR/config/scripts/$s" "$CLAUDE_DIR/scripts/"
+    fi
   done
   echo "  Installed hook scripts"
 fi
 
 # Data files (regex patterns, etc.)
 if [ -d "$SCRIPT_DIR/config/data" ]; then
-  mkdir -p "$CLAUDE_DIR/data"
-  cp "$SCRIPT_DIR/config/data/"* "$CLAUDE_DIR/data/"
-  echo "  Installed data files"
+  if [ "$DRY_RUN_FLAG" = "1" ]; then
+    echo "  WOULD install data files -> $CLAUDE_DIR/data/"
+  else
+    mkdir -p "$CLAUDE_DIR/data"
+    cp "$SCRIPT_DIR/config/data/"* "$CLAUDE_DIR/data/"
+    echo "  Installed data files"
+  fi
 fi
 
 # Statusline (cross-platform Node.js version)
 if [ -f "$SCRIPT_DIR/config/statusline.js" ]; then
-  cp "$SCRIPT_DIR/config/statusline.js" "$CLAUDE_DIR/statusline.js"
-  echo "  Installed statusline.js"
+  if [ "$DRY_RUN_FLAG" = "1" ]; then
+    echo "  WOULD install statusline.js"
+  else
+    cp "$SCRIPT_DIR/config/statusline.js" "$CLAUDE_DIR/statusline.js"
+    echo "  Installed statusline.js"
+  fi
 fi
 
 # Settings -- surgical merge of canonical hooks + statusLine into local settings.json
 # Preserves per-machine keys (model, enabledPlugins, voiceEnabled, extraKnownMarketplaces).
 if [ "$DRY_RUN_FLAG" = "1" ]; then
-  node "$SCRIPT_DIR/config/scripts/merge-hooks-settings.js" "$SCRIPT_DIR" --dry-run >/dev/null
+  node "$SCRIPT_DIR/config/scripts/merge-hooks-settings.js" "$SCRIPT_DIR" --dry-run
 else
   node "$SCRIPT_DIR/config/scripts/merge-hooks-settings.js" "$SCRIPT_DIR"
 fi

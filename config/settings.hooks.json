@@ -4,29 +4,11 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
-            "command": "node $HOME/.claude/scripts/hooks/pre-bash-dev-server.js"
-          }
-        ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node $HOME/.claude/scripts/hooks/pre-bash-git-push.js"
-          }
-        ]
-      },
-      {
-        "matcher": "Edit|Write|Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node $HOME/.claude/scripts/hooks/context-guard.js"
+            "command": "node $HOME/.claude/scripts/hooks/block-credential-output.js"
           }
         ]
       },
@@ -87,7 +69,7 @@
     ],
     "SessionStart": [
       {
-        "matcher": "*",
+        "matcher": "startup|clear|compact",
         "hooks": [
           {
             "type": "command",
@@ -137,15 +119,6 @@
       }
     ],
     "PostToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node $HOME/.claude/scripts/hooks/post-bash-pr-log.js"
-          }
-        ]
-      },
       {
         "matcher": "Edit",
         "hooks": [
@@ -198,16 +171,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node $HOME/.claude/scripts/hooks/check-console-log.js"
-          }
-        ]
-      },
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node $HOME/.claude/scripts/hooks/evaluate-session.js"
+            "command": "node $HOME/.claude/scripts/hooks/context-warn.js",
+            "timeout": 5
           }
         ]
       }
@@ -219,5 +184,24 @@
   },
   "env": {
     "TAINT_GATE_DISABLE": "1"
+  },
+  "permissions": {
+    "deny": [
+      "Read(//**/.env)",
+      "Read(//**/.env.local)",
+      "Read(//**/.env.*.local)"
+    ],
+    "ask": [
+      "Artifact",
+      "mcp__claude-artifacts__publish_version",
+      "mcp__claude-artifacts__publish_files",
+      "mcp__claude-artifacts__edit_version",
+      "mcp__claude-artifacts__create_from_type"
+    ]
+  },
+  "attribution": {
+    "commit": "",
+    "pr": "",
+    "sessionUrl": false
   }
 }

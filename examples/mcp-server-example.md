@@ -45,7 +45,7 @@ pip install "mcp[cli]>=1.0.0" "requests>=2.32.0"
 
 ## Register with Claude Code
 
-MCP servers MUST be registered at user scope. Project-scope servers appear connected but their tools silently don't load.
+Register MCP servers at user scope, so they work in every project. Don't also list the same server in a project's `.mcp.json`: it would show up twice.
 
 **macOS:**
 ```bash

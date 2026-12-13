@@ -123,35 +123,25 @@ For each category, check:
     - Are alerts configured?
 ```
 
-### 3. Example Project-Specific Security Checks
+### 3. Application Security Checks
 
-**CRITICAL - Platform Handles Real Money:**
+Use the groups that apply to the project.
 
 ```
 Financial Security:
-- [ ] All market trades are atomic transactions
-- [ ] Balance checks before any withdrawal/trade
+- [ ] All money movements are atomic transactions
+- [ ] Balance checks before any withdrawal
 - [ ] Rate limiting on all financial endpoints
 - [ ] Audit logging for all money movements
 - [ ] Double-entry bookkeeping validation
 - [ ] Transaction signatures verified
 - [ ] No floating-point arithmetic for money
 
-Solana/Blockchain Security:
-- [ ] Wallet signatures properly validated
-- [ ] Transaction instructions verified before sending
-- [ ] Private keys never logged or stored
-- [ ] RPC endpoints rate limited
-- [ ] Slippage protection on all trades
-- [ ] MEV protection considerations
-- [ ] Malicious instruction detection
-
 Authentication Security:
-- [ ] Privy authentication properly implemented
+- [ ] Authentication provider properly implemented
 - [ ] JWT tokens validated on every request
 - [ ] Session management secure
 - [ ] No authentication bypass paths
-- [ ] Wallet signature verification
 - [ ] Rate limiting on auth endpoints
 
 Database Security (Supabase):
@@ -310,22 +300,22 @@ await db.transaction(async (trx) => {
 
 ```javascript
 // ❌ HIGH: No rate limiting
-app.post('/api/trade', async (req, res) => {
-  await executeTrade(req.body)
+app.post('/api/payment', async (req, res) => {
+  await submitPayment(req.body)
   res.json({ success: true })
 })
 
 // ✅ CORRECT: Rate limiting
 import rateLimit from 'express-rate-limit'
 
-const tradeLimiter = rateLimit({
+const paymentLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
   max: 10, // 10 requests per minute
-  message: 'Too many trade requests, please try again later'
+  message: 'Too many payment requests, please try again later'
 })
 
-app.post('/api/trade', tradeLimiter, async (req, res) => {
-  await executeTrade(req.body)
+app.post('/api/payment', paymentLimiter, async (req, res) => {
+  await submitPayment(req.body)
   res.json({ success: true })
 })
 ```

@@ -14,4 +14,4 @@ AI attribution (Co-Authored-By, "Generated with Claude Code") is never added, an
 4. Push with `-u` for a new branch.
 
 ## Feature workflow
-Plan first (use the **planner** agent for complex work), write tests first (**tdd-guide**), code-review after writing (**code-reviewer**, addressing critical and high issues), then commit and push.
+Plan first when the work is complex, write tests first (see `testing.md`), get non-trivial changes reviewed (**code-reviewer**, addressing critical and high issues), then commit and push.

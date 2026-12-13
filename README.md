@@ -6,10 +6,10 @@ An opinionated configuration layer for [Claude Code](https://claude.ai/code) tha
 
 | Component | Count | What it does |
 |-----------|-------|-------------|
-| **Agents** | 14 | Specialized sub-agents for planning, code review, TDD, security analysis, architecture, adversarial review |
-| **Commands** | 10 | Slash commands like `/ship`, `/challenge`, `/audit-injection`, `/security-scan`, `/learn` for opinionated workflows |
-| **Rules** | 5 global + 4 dev-layer | Security, git workflow, agents, performance, and verification standards; code style / testing / patterns load only when Claude touches source files |
-| **Hooks** | 15 | Auto-formatting, context freshness guard, session persistence, vault-write guard, MCP tool-poisoning warnings, indirect-injection taint gate |
+| **Agents** | 8 | Specialized sub-agents for code, design, database and security review, static analysis, and adversarial review |
+| **Commands** | 10 | Slash commands like `/ship-loop`, `/challenge`, `/audit-injection`, `/security-scan`, `/learn` for opinionated workflows |
+| **Rules** | 8 global + 1 dev-layer | Security, git workflow, agents, performance, verification, and research-first standards; code style and testing load only when Claude touches source files |
+| **Hooks** | 11 | Credential-output blocking, low-context warning, auto-formatting, session persistence, vault-write guard, MCP tool-poisoning warnings, indirect-injection taint gate |
 | **Skills** | 2+ | Security-scanning and harness-setup skills + your own learned patterns via `/learn` |
 | **Contexts** | 3 | Switch between dev, research, and review modes |
 | **Agent-safety tooling** | 3 | MCP tool-poisoning scanner, indirect-injection taint gate, retrospective injection audit |
@@ -18,12 +18,13 @@ An opinionated configuration layer for [Claude Code](https://claude.ai/code) tha
 
 Claude Code ships with agents, slash commands, hooks, and memory out of the box. This starter kit builds on that foundation with opinionated defaults so you don't have to configure everything from scratch:
 
-- **Specialized agents with model routing** — 14 purpose-built agents for planning, code review, TDD, security, architecture, adversarial review, and more. Opus tier for planner/architect/security-reviewer/adversarial-reviewer; Sonnet for code/database/tdd reviewers; Haiku for build/refactor/doc/e2e/scanner workers.
-- **Context freshness guard** — Tracks tool calls and context window usage, warns at thresholds, and prevents degraded responses from stale context.
-- **Session persistence** — Session hooks save context so the next session can pick up where you left off.
-- **Continuous learning** — Run `/learn` after solving a non-trivial problem. The pattern is extracted and saved as a skill file that persists across sessions and machines via git.
+- **Specialized agents with model routing** — 8 purpose-built agents, mostly independent reviewers. Opus tier for security-reviewer/function-analyzer/adversarial-reviewer; Sonnet for code/design/database review and semgrep triage; Haiku for semgrep scans. Planning, TDD and build-fixing agents were retired: Claude Code's built-in agents and the main session do that work better with the context they already have.
+- **Credential-output blocking** — A hook denies commands that would print secrets into the conversation (git remote URLs, environment dumps, `.env` files, URLs with a login), including inside `bash -c`, `ssh`, `docker exec` and heredocs. It catches accidents; it isn't a wall against someone determined.
+- **Low-context warning** — Tells you, not Claude, when 40% and 30% of the context window is left, so you can `/handoff` and `/clear` on your own terms.
+- **Session persistence** — `/handoff` writes a structured note, and the next session loads the latest one by itself (needs an Obsidian vault).
+- **Continuous learning** — Run `/learn` after solving a non-trivial problem. The pattern is saved as a file that persists across sessions and machines via git, and listed in a catalog so later sessions can find it.
 - **Auto-formatting** — After every edit, Prettier formats automatically, so style issues never compound. Type diagnostics are left to the native LSP plugins rather than a per-edit full-project typecheck.
-- **The ship-loop** — `/ship` runs a disciplined end-to-end flow: scope lock, ground-truth git pre-flight, isolated worktree, gated implement, review, rebase, squash-merge, and cleanup. Built to be safe when multiple sessions run in parallel.
+- **The ship-loop** — `/ship-loop` runs a disciplined end-to-end flow: scope lock, ground-truth git pre-flight, isolated worktree, gated implement, review, rebase, squash-merge, and cleanup. Built to be safe when multiple sessions run in parallel.
 - **Agent-security tooling (beyond code security)** — Most of the security layer here reviews the code Claude *writes*. This adds defenses for the *agent itself*: a SHA-256 MCP tool-poisoning scanner (catches rug-pulls / hidden-instruction tool descriptions / cross-server shadowing), a taint-tracking sink gate that asks for confirmation before an outbound action once untrusted web/email/chat content has entered the session, and `/audit-injection` for a retrospective sweep of past transcripts. These are **advisory checkpoints, not a tamper-proof perimeter** — fail-open and ask-only by design, so they raise the cost of an attack and surface the dangerous moment without bricking a session.
 - **Cross-platform** — Works on macOS and Windows. Setup scripts handle the differences.
 
@@ -41,20 +42,20 @@ cd ~/Dev/claude-code-starter
 # Restart Claude Code to pick up changes
 ```
 
-That's it. You now have 14 agents, 10 commands, and 15 hooks active. Re-run with `--dry-run` (`-DryRun` on PowerShell) to preview changes before applying.
+That's it. You now have 8 agents, 10 commands, and 11 hooks active. Re-run with `--dry-run` (`-DryRun` on PowerShell) to preview changes before applying.
 
 ## What this adds over vanilla Claude Code
 
 | Capability | Claude Code (built-in) | With this starter |
 |-----------|----------------------|-------------------|
-| Agents | General-purpose | 14 specialized agents with model-tier routing |
-| Slash commands | Built-in basics | 10 additional workflow commands (`/ship`, `/challenge`, `/audit-injection`, `/security-scan`, etc.) |
-| Hooks | Framework exists | 15 pre-configured hooks (auto-format, context guard, session persistence, vault-write guard, MCP poisoning warnings, injection taint gate) |
+| Agents | General-purpose | 8 specialized agents with model-tier routing |
+| Slash commands | Built-in basics | 10 additional workflow commands (`/ship-loop`, `/challenge`, `/audit-injection`, `/security-scan`, etc.) |
+| Hooks | Framework exists | 11 pre-configured hooks (credential-output block, low-context warning, auto-format, session persistence, vault-write guard, MCP poisoning warnings, injection taint gate) |
 | Session memory | Memory system | Session hooks that save/restore context automatically |
 | Pattern learning | Skills system | `/learn` extracts and saves reusable patterns via git |
-| Multi-agent workflows | Manual | `/challenge` fans out adversarial reviewers; `/ship` runs a gated end-to-end ship-loop |
+| Multi-agent workflows | Manual | `/challenge` fans out adversarial reviewers; `/ship-loop` runs a gated end-to-end flow |
 | Prompt-injection / MCP defense | None | MCP tool-poisoning scanner, taint-tracking sink gate, retrospective injection audit (advisory, fail-open) |
-| Rules | Project-level CLAUDE.md | 9 opinionated rules (security, git, agents, performance, verification; plus path-scoped style/testing/patterns) |
+| Rules | Project-level CLAUDE.md | 9 opinionated rules (security, git, agents, performance, verification, research-first; plus path-scoped style, testing and hooks) |
 | Settings install | Manual | Surgical merge of hooks block; preserves your `model`, `enabledPlugins`, etc. |
 
 ## What's included
@@ -65,16 +66,10 @@ Specialized sub-agents launched via the Agent tool. Each has a focused prompt an
 
 | Agent | When to use |
 |-------|-------------|
-| `planner` | Complex features, multi-step tasks |
-| `architect` | System design, tech decisions |
-| `code-reviewer` | After writing code, before committing |
-| `tdd-guide` | New features — writes tests first |
+| `code-reviewer` | A fresh look at a non-trivial diff before committing |
 | `security-reviewer` | Security-sensitive code |
+| `design-reviewer` | Read-only UI and UX review of a running web app (needs the Claude in Chrome extension) |
 | `adversarial-reviewer` | Stress-test a claim or research conclusion (used by `/challenge`) |
-| `build-error-resolver` | Build failures, type errors |
-| `e2e-runner` | Critical user flow testing |
-| `refactor-cleaner` | Dead code, tech debt cleanup |
-| `doc-updater` | Documentation updates |
 | `database-reviewer` | SQL, schema, query optimization |
 | `function-analyzer` | Deep per-function analysis |
 | `semgrep-scanner` | Static analysis scans |
@@ -84,7 +79,7 @@ Specialized sub-agents launched via the Agent tool. Each has a focused prompt an
 
 Type `/` in Claude Code to see all available commands. Key ones (basics like TDD, code review, and build-fixing are now covered by native Claude Code features, so they've been pruned here):
 
-- **`/ship`** — Run the full ship-loop: scope lock, ground-truth git pre-flight, isolated worktree, gated implement, review, rebase, squash-merge, cleanup
+- **`/ship-loop`** — Run the full ship-loop (named so it doesn't clash with Claude Code's own `/ship`): scope lock, ground-truth git pre-flight, isolated worktree, gated implement, review, rebase, squash-merge, cleanup
 - **`/challenge`** — Fan out three adversarial reviewers (Skeptic / Contrarian / Missing-Evidence Hunter) against a claim or research output, then synthesize a HELD / CONTESTED / OVERTURNED verdict
 - **`/learn`** — Extract a reusable pattern from the current session
 - **`/handoff`** — Write a structured handoff note before `/clear` or a rewind
@@ -98,17 +93,13 @@ Hooks run automatically at specific lifecycle points:
 
 | Hook | When | What it does |
 |------|------|-------------|
-| `pre-bash-dev-server.js` | Before Bash | Blocks dev server outside tmux (only when tmux is installed) |
-| `pre-bash-git-push.js` | Before Bash | Warns before git push |
-| `context-guard.js` | Before Edit/Write/Bash | Warns when context window is getting full |
+| `block-credential-output.js` | Before Bash/PowerShell | Denies commands that would print credentials into the conversation. A trailing `# allow-cred` turns the block into a permission prompt and logs it |
 | `block_vault_writes.js` | Before Write/Edit/NotebookEdit/Bash | Blocks non-MCP filesystem writes to an Obsidian vault (opt-in via `OBSIDIAN_VAULT`; no-ops if unset) |
 | `pre-tool-taint-gate.js` | Before Bash/WebFetch/send-MCPs | Asks for confirmation before an outbound/exfil action when the session is tainted by untrusted content (**ships disabled by default** via `TAINT_GATE_DISABLE=1`; remove that env entry in `settings.hooks.json` to enable) |
-| `post-edit-format.js` | After Edit | Auto-formats with Prettier |
-| `post-bash-pr-log.js` | After Bash | Logs PR URL after `gh pr create` |
+| `post-edit-format.js` | After Edit | Auto-formats with an installed Prettier (never downloads one) |
 | `post-tool-taint-source.js` | After web/email/chat tools | Marks the session tainted after untrusted external content enters context |
-| `check-console-log.js` | On Stop | Audits all modified files for console.log |
-| `evaluate-session.js` | On Stop | Signals pattern extraction for long sessions |
-| `session-start.js` | Session Start | Loads project knowledge (6 files, 30KB budget) |
+| `context-warn.js` | On Stop | Shows you one message at 40% context remaining and one at 30% |
+| `session-start.js` | Session Start | Loads the project's focus, latest handoff, and open bugs and tech debt (capped at 9,000 characters) |
 | `session-start-mcp-scan.js` | Session Start | Replays unresolved MCP tool-poisoning findings and refreshes the SHA-256 pin baseline in the background (`MCP_SCAN_DISABLE=1` to disable) |
 | `session-end-obsidian.js` | Session End | Saves status (worktree/branch-labeled), extracts insights, writes monthly logs |
 | `session-end.js` | Session End | Writes a local session file to the project's `.claude/sessions/` as a backup if Obsidian is unavailable |
@@ -123,15 +114,14 @@ Global rules (`config/rules/` → `~/.claude/rules/`) load as project instructio
 - **agents** — When and how to use each agent, plus built-in vs custom agents
 - **performance** — Model selection strategy, effort levels, context window management
 - **verification** — Give the work a check that returns pass/fail; show evidence before claiming done
+- **research-first** — Never guess login URLs or present recall as fact about your systems
 
-Code-specific rules live in the [dev layer](#dev-layer-optional) (`dev/rules/`) and carry
-`paths:` frontmatter, so they load only when Claude actually touches matching source files
-instead of on every session:
+Three more carry `paths:` frontmatter, so they load only when Claude actually touches
+matching files instead of on every session:
 
-- **coding-style** — Immutability, small files, error handling
-- **testing** — 80% coverage minimum, TDD workflow
-- **patterns** — Skeleton-project pattern for new implementations
-- **hooks** — Reference for the hook wiring above (no `paths:`; loads for any session under `$DEV_ROOT`)
+- **coding-style** — Match the surrounding code, validate input, handle errors at the boundary
+- **testing** — 80% coverage minimum, tests first
+- **hooks** — Reference for the hook wiring above; lives in the [dev layer](#dev-layer-optional) (`dev/rules/`)
 
 ### Agent-safety tooling
 
@@ -193,7 +183,8 @@ Edit `dev/CLAUDE.md` to tailor the multi-project workflow guidance to your setup
 The session hooks integrate with [Obsidian](https://obsidian.md) to persist project knowledge across sessions. This is optional — hooks silently no-op if Obsidian isn't configured.
 
 **What it does:**
-- **Session start:** Loads up to 6 knowledge files (Status, Session Insights, Tech Debt, Bugs, Architecture, Decisions) with a 30KB budget cap
+- **Session start:** Loads `Focus.md`, the newest entry in `Handoffs.md` (or `Status.md` if there is none), and the first line of each open bug and tech debt item, then lists the paths of the full notes. Capped at 9,000 characters, because Claude Code cuts hook output at 10,000
+- **Handoff:** `/handoff` appends a dated entry to `Handoffs.md` through an Obsidian MCP server
 - **Session end:** Writes session status, extracts insights from your messages, appends to monthly session logs
 - **Continuous learning:** Patterns and decisions accumulate in `Session Insights.md` with deduplication (20KB cap)
 
@@ -207,6 +198,8 @@ The session hooks integrate with [Obsidian](https://obsidian.md) to persist proj
    └── Development/
        ├── Logs/           # Monthly session logs (auto-created)
        └── <project-name>/ # One folder per project
+           ├── Focus.md
+           ├── Handoffs.md
            ├── Status.md
            ├── Session Insights.md
            ├── Tech Debt.md
@@ -264,9 +257,22 @@ The setup script does **not** overwrite your `~/.claude/settings.json`. Instead,
 
 1. Reads `config/settings.hooks.json` (this repo's canonical hooks + statusLine block)
 2. Merges it into your existing `~/.claude/settings.json`, preserving keys like `model`, `enabledPlugins`, `voiceEnabled`, `extraKnownMarketplaces`, etc.
-3. Backs up your prior settings to `settings.json.backup-<timestamp>` before writing
+3. Adds the shared `permissions.deny` and `permissions.ask` rules to yours, never replacing them: reading `.env` files is denied, and publishing an artifact asks first. A rule later dropped from the repo stays installed until you remove it
+4. Sets any other top-level key in that file, overriding yours. Right now that is only `attribution`, which turns off AI attribution in commits and PRs; delete it from the file before running setup if you want to keep attribution
+5. Backs up your prior settings to `settings.json.backup-<timestamp>` before writing
 
 This means you can safely re-run setup at any time without losing per-machine preferences.
+
+If you'd rather always `/handoff` and `/clear` than have a long session compacted for you, add `"autoCompactEnabled": false` to `config/settings.hooks.json`. It's left out by default because without an Obsidian vault nothing reloads the handoff.
+
+### Tests
+
+```bash
+node config/scripts/test-hooks.js          # hooks, settings merge, skill catalog
+node config/scripts/test-project-root.js   # project and worktree detection
+```
+
+To see how much of every session's prompt this setup uses, run `node config/scripts/measure-prompt-budget.js`.
 
 ## Platform support
 

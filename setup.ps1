@@ -174,10 +174,15 @@ if (Test-Path "$ScriptDir\config\scripts") {
     Sync-Dir "$ScriptDir\config\scripts\hooks" (Join-Path $ClaudeDir "scripts\hooks") "*.js"
     Sync-Dir "$ScriptDir\config\scripts\hooks" (Join-Path $ClaudeDir "scripts\hooks") "*.py"
     Sync-Dir "$ScriptDir\config\scripts\lib" (Join-Path $ClaudeDir "scripts\lib") "*.js"
-    # Standalone scripts (health check, MCP tool-poisoning scanner, injection audit)
+    # Standalone scripts (health check, MCP tool scan, injection audit) used by
+    # hooks and slash commands at runtime -- must land in ~/.claude/scripts/.
     foreach ($s in @("check-mcp-health.js", "scan-mcp-tools.js", "audit-tool-responses.js")) {
         if (Test-Path "$ScriptDir\config\scripts\$s") {
-            Copy-Item "$ScriptDir\config\scripts\$s" (Join-Path $ClaudeDir "scripts\$s") -Force
+            if ($DryRun) {
+                Write-Host "    WOULD copy: $s -> $(Join-Path $ClaudeDir "scripts\$s")"
+            } else {
+                Copy-Item "$ScriptDir\config\scripts\$s" (Join-Path $ClaudeDir "scripts\$s") -Force
+            }
         }
     }
     Write-Host "  Installed hook scripts"
@@ -185,15 +190,23 @@ if (Test-Path "$ScriptDir\config\scripts") {
 
 # Data files (regex patterns, etc.)
 if (Test-Path "$ScriptDir\config\data") {
-    New-Item -ItemType Directory -Force -Path (Join-Path $ClaudeDir "data") | Out-Null
-    Copy-Item "$ScriptDir\config\data\*" (Join-Path $ClaudeDir "data") -Force
-    Write-Host "  Installed data files"
+    if ($DryRun) {
+        Write-Host "  WOULD install data files -> $(Join-Path $ClaudeDir "data")"
+    } else {
+        New-Item -ItemType Directory -Force -Path (Join-Path $ClaudeDir "data") | Out-Null
+        Copy-Item "$ScriptDir\config\data\*" (Join-Path $ClaudeDir "data") -Force
+        Write-Host "  Installed data files"
+    }
 }
 
 # Statusline
 if (Test-Path "$ScriptDir\config\statusline.js") {
-    Copy-Item "$ScriptDir\config\statusline.js" (Join-Path $ClaudeDir "statusline.js") -Force
-    Write-Host "  Installed statusline.js"
+    if ($DryRun) {
+        Write-Host "  WOULD install statusline.js"
+    } else {
+        Copy-Item "$ScriptDir\config\statusline.js" (Join-Path $ClaudeDir "statusline.js") -Force
+        Write-Host "  Installed statusline.js"
+    }
 }
 
 # Settings -- surgical merge of canonical hooks + statusLine into local settings.json

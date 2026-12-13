@@ -3,7 +3,7 @@ description: Run the full ship-loop — scope lock, ground-truth pre-flight, iso
 argument-hint: "<issue/track/feature to ship>"
 ---
 
-# Ship
+# Ship loop
 
 **Arguments:** $ARGUMENTS
 

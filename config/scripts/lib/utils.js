@@ -231,22 +231,6 @@ function getProjectRoot(cwd) {
 }
 
 /**
- * Get the git repository name — the MAIN repo's basename, so worktrees report
- * the same identity as their main checkout (not the worktree dir name).
- */
-function getGitRepoName(cwd = process.cwd()) {
-  const mainRoot = getGitMainRoot(cwd);
-  return mainRoot ? path.basename(mainRoot) : null;
-}
-
-/**
- * Get project name from the git main root, falling back to the cwd basename.
- */
-function getProjectName(cwd = process.cwd()) {
-  return getGitRepoName(cwd) || path.basename(path.resolve(cwd)) || null;
-}
-
-/**
  * Get the sessions directory
  * If cwd is provided and is under Dev, returns project-specific sessions dir
  * Otherwise returns global sessions dir
@@ -259,20 +243,6 @@ function getSessionsDir(cwd) {
   }
 
   return path.join(getClaudeDir(), 'sessions');
-}
-
-/**
- * Get the learned skills directory
- */
-function getLearnedSkillsDir() {
-  return path.join(getClaudeDir(), 'skills', 'learned');
-}
-
-/**
- * Get the temp directory (cross-platform)
- */
-function getTempDir() {
-  return os.tmpdir();
 }
 
 /**
@@ -326,18 +296,6 @@ function getTimeString() {
   const hours = String(localized.getHours()).padStart(2, '0');
   const minutes = String(localized.getMinutes()).padStart(2, '0');
   return `${hours}:${minutes}`;
-}
-
-/**
- * Get short session ID from CLAUDE_SESSION_ID environment variable
- * Returns last 8 characters, falls back to project name then 'default'
- */
-function getSessionIdShort(fallback = 'default') {
-  const sessionId = process.env.CLAUDE_SESSION_ID;
-  if (sessionId && sessionId.length > 0) {
-    return sessionId.slice(-8);
-  }
-  return getProjectName() || fallback;
 }
 
 /**
@@ -562,46 +520,6 @@ function runCommand(cmd, options = {}) {
 }
 
 /**
- * Check if current directory is a git repository
- */
-function isGitRepo() {
-  return runCommand('git rev-parse --git-dir').success;
-}
-
-/**
- * Get git modified files, optionally filtered by regex patterns
- * @param {string[]} patterns - Array of regex pattern strings to filter files.
- *   Invalid patterns are silently skipped.
- * @returns {string[]} Array of modified file paths
- */
-function getGitModifiedFiles(patterns = []) {
-  if (!isGitRepo()) return [];
-
-  const result = runCommand('git diff --name-only HEAD');
-  if (!result.success) return [];
-
-  let files = result.output.split('\n').filter(Boolean);
-
-  if (patterns.length > 0) {
-    // Pre-compile patterns, skipping invalid ones
-    const compiled = [];
-    for (const pattern of patterns) {
-      if (typeof pattern !== 'string' || pattern.length === 0) continue;
-      try {
-        compiled.push(new RegExp(pattern));
-      } catch {
-        // Skip invalid regex patterns
-      }
-    }
-    if (compiled.length > 0) {
-      files = files.filter(file => compiled.some(regex => regex.test(file)));
-    }
-  }
-
-  return files;
-}
-
-/**
  * Replace text in a file (cross-platform sed alternative)
  * @param {string} filePath - Path to the file
  * @param {string|RegExp} search - Pattern to search for
@@ -627,32 +545,6 @@ function replaceInFile(filePath, search, replace, options = {}) {
     log(`[Utils] replaceInFile failed for ${filePath}: ${err.message}`);
     return false;
   }
-}
-
-/**
- * Count occurrences of a pattern in a file
- * @param {string} filePath - Path to the file
- * @param {string|RegExp} pattern - Pattern to count
- * @returns {number} Number of matches found
- */
-function countInFile(filePath, pattern) {
-  const content = readFile(filePath);
-  if (content === null) return 0;
-
-  let regex;
-  try {
-    if (pattern instanceof RegExp) {
-      regex = new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : pattern.flags + 'g');
-    } else if (typeof pattern === 'string') {
-      regex = new RegExp(pattern, 'g');
-    } else {
-      return 0;
-    }
-  } catch {
-    return 0;
-  }
-  const matches = content.match(regex);
-  return matches ? matches.length : 0;
 }
 
 /**
@@ -695,8 +587,6 @@ module.exports = {
   getGitMainRoot,
   getGitMainRootNoBinary,
   findMarkerDir,
-  getLearnedSkillsDir,
-  getTempDir,
   ensureDir,
   DEV_ROOTS,
   PARENT_DIRS,
@@ -707,18 +597,12 @@ module.exports = {
   getTimeString,
   getDateTimeString,
 
-  // Session/Project
-  getSessionIdShort,
-  getGitRepoName,
-  getProjectName,
-
   // File operations
   findFiles,
   readFile,
   writeFile,
   appendFile,
   replaceInFile,
-  countInFile,
   grepFile,
 
   // Hook I/O
@@ -728,7 +612,5 @@ module.exports = {
 
   // System
   commandExists,
-  runCommand,
-  isGitRepo,
-  getGitModifiedFiles
+  runCommand
 };

@@ -23,14 +23,14 @@ it here. This skill covers the ordering and the gotchas that actually cost debug
    manage them.
 5. **Verify.** See below.
 
-## The gotcha that matters most
+## Where to register MCP servers
 
-**MCP servers MUST be registered at user scope**, via `claude mcp add <name> -s user`
-with `-e KEY=value` for env vars, using absolute paths.
+**Register MCP servers at user scope**, via `claude mcp add <name> -s user`
+with `-e KEY=value` for env vars, using absolute paths. They then work in every project.
 
-Project-scope `.mcp.json` servers show "Connected" in `claude mcp list` but their tools
-silently never load into sessions. This failure mode is quiet and misleading: the server
-looks healthy and the tools simply are not there.
+Don't also keep a `.mcp.json` in this repo. Project-scope servers used to show "Connected"
+while their tools silently never loaded. Since at least December 2026 they do load, so a
+server registered in both places shows up twice, and the copy without credentials fails.
 
 ```bash
 # Server needing credentials, read from your own env file
@@ -61,7 +61,7 @@ ls ~/.claude/scripts/hooks/               # hooks installed
 ```
 
 Then start a session and confirm MCP tools actually appear. `claude mcp list` showing
-"Connected" is not sufficient evidence, per the user-scope gotcha above.
+"Connected" is not sufficient evidence.
 
 ## Credentials
 

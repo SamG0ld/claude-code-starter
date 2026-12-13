@@ -71,6 +71,19 @@ const INSIGHT_SIGNALS = [
 ];
 
 /**
+ * Extract text from a tool_result block. `content` is either a plain string or
+ * an array of blocks (text / image / tool_reference); only text carries output.
+ */
+function toolResultText(block) {
+  const content = block.content;
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content.map((part) => part.text || "").join("\n");
+  }
+  return "";
+}
+
+/**
  * Extract meaningful session data from transcript
  */
 function parseTranscript(transcriptPath) {
@@ -142,23 +155,33 @@ function parseTranscript(transcriptPath) {
           }
         }
 
-        // Detect git commits and pushes from tool results
-        if (entry.type === "tool_result") {
-          const toolOutput = entry.tool_result?.output || "";
-          const commitMatch = toolOutput.match(
-            /^\[[\w-]+ ([a-f0-9]{7,})\] (.+)$/m,
-          );
-          if (commitMatch) {
-            result.gitCommits.push({
-              hash: commitMatch[1],
-              message: commitMatch[2],
-            });
-          }
-          if (/-> (main|master|origin)/.test(toolOutput)) {
-            result.gitPushes.push(
-              toolOutput.match(/([a-f0-9]{7,})\.\.([a-f0-9]{7,})/)?.[2] ||
-                "pushed",
+        // Detect git commits and pushes from tool results. Transcripts carry
+        // these as type:"user" entries whose content array holds tool_result
+        // blocks, not as top-level type:"tool_result" entries.
+        if (
+          entry.type === "user" &&
+          entry.message?.content &&
+          Array.isArray(entry.message.content)
+        ) {
+          for (const block of entry.message.content) {
+            if (block.type !== "tool_result") continue;
+
+            const toolOutput = toolResultText(block);
+            const commitMatch = toolOutput.match(
+              /^\[[\w/-]+ ([a-f0-9]{7,})\] (.+)$/m,
             );
+            if (commitMatch) {
+              result.gitCommits.push({
+                hash: commitMatch[1],
+                message: commitMatch[2],
+              });
+            }
+            if (/-> (main|master|origin)/.test(toolOutput)) {
+              result.gitPushes.push(
+                toolOutput.match(/([a-f0-9]{7,})\.\.([a-f0-9]{7,})/)?.[2] ||
+                  "pushed",
+              );
+            }
           }
         }
       } catch {

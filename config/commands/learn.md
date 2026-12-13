@@ -43,7 +43,7 @@ Create a skill file at `~/.claude/skills/learned/[pattern-name].md`:
 # [Descriptive Pattern Name]
 
 **Extracted:** [Date]
-**Context:** [Brief description of when this applies]
+**Context:** [One line on when this applies. The catalog shows it]
 
 ## Problem
 [What problem this solves - be specific]
@@ -65,6 +65,7 @@ Create a skill file at `~/.claude/skills/learned/[pattern-name].md`:
 3. Draft the skill file
 4. Ask user to confirm before saving
 5. Save to `~/.claude/skills/learned/`
+6. Update the catalog so future sessions can find it: run `node config/scripts/generate-skill-catalog.js` in your clone of this repo (`~/.claude/skills/learned/` links into it)
 
 ## Notes
 
